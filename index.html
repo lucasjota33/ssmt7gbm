@@ -116,8 +116,41 @@ const MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Ag
 
 const screen = document.getElementById("screen");
 const printArea = document.getElementById("print");
+// Preferência de persistência da sessão. Não armazenamos a senha.
+if (localStorage.getItem("lembrar_acesso") === null) {
+  localStorage.setItem("lembrar_acesso", "true");
+}
+
+const authStorage = {
+  getItem(key) {
+    const lembrar = localStorage.getItem("lembrar_acesso") !== "false";
+    return lembrar
+      ? (localStorage.getItem(key) ?? sessionStorage.getItem(key))
+      : sessionStorage.getItem(key);
+  },
+  setItem(key, value) {
+    const lembrar = localStorage.getItem("lembrar_acesso") !== "false";
+    const destino = lembrar ? localStorage : sessionStorage;
+    const outro = lembrar ? sessionStorage : localStorage;
+    outro.removeItem(key);
+    destino.setItem(key, value);
+  },
+  removeItem(key) {
+    localStorage.removeItem(key);
+    sessionStorage.removeItem(key);
+  }
+};
+
 const configured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
-const sb = configured ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+const sb = configured
+  ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: {
+        storage: authStorage,
+        persistSession: true,
+        autoRefreshToken: true
+      }
+    })
+  : null;
 
 const state = { user: null, month: mesAtual(), items: [], editing: null, open: false, error: "", loading: false, fechado: false };
 
@@ -206,7 +239,12 @@ function renderLogin(){
         <label>E-mail</label>
         <input type="email" id="email" required autocomplete="email" style="margin-bottom:14px" />
         <label>Senha</label>
-        <input type="password" id="senha" required minlength="6" autocomplete="current-password" style="margin-bottom:18px" />
+        <input type="password" id="senha" required minlength="6" autocomplete="current-password" style="margin-bottom:14px" />
+        <label style="display:flex;align-items:center;gap:9px;margin-bottom:18px;cursor:pointer">
+          <input type="checkbox" id="lembrar" style="width:16px;height:16px;margin:0;accent-color:var(--red)"
+            ${localStorage.getItem("lembrar_acesso") !== "false" ? "checked" : ""} />
+          <span style="font-weight:500">Lembrar meu acesso</span>
+        </label>
         <button class="primary" style="width:100%" type="submit" ${state.loading ? "disabled" : ""}>
           ${state.loading ? "Aguarde..." : (modoCadastro ? "Criar conta" : "Entrar")}
         </button>
@@ -222,6 +260,8 @@ function renderLogin(){
     e.preventDefault();
     const email = document.getElementById("email").value.trim();
     const senha = document.getElementById("senha").value;
+    const lembrar = document.getElementById("lembrar").checked;
+    localStorage.setItem("lembrar_acesso", lembrar ? "true" : "false");
     state.error = ""; state.loading = true; renderLogin();
     const res = modoCadastro
       ? await sb.auth.signUp({ email, password: senha })
