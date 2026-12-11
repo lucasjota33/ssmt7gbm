@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Controle de Revisão de Viaturas</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
 <style>
   :root{
     --ink:#1c1917; --muted:#78716c; --line:#e7e5e4; --bg:#fafaf9;
@@ -21,7 +22,10 @@
   label{font-size:13px;font-weight:600;color:#57534e;display:block;margin-bottom:6px}
   header{background:var(--ink);color:#fff;padding:16px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px}
   .brand{display:flex;align-items:center;gap:12px}
-  .logo{width:40px;height:40px;border-radius:12px;background:var(--red);display:grid;place-items:center;font-size:20px}
+  .logo{width:40px;height:40px;border-radius:12px;background:var(--red);display:grid;place-items:center;color:#fff}
+  .logo svg{width:22px;height:22px;stroke-width:2}
+  .ui-icon{width:16px;height:16px;vertical-align:-3px;stroke-width:2}
+  .icon svg{width:17px;height:17px;stroke-width:1.9}
   h1{margin:0;font-size:17px;font-weight:600}
   .sub{margin:2px 0 0;font-size:12px;color:#a8a29e}
   main{max-width:920px;margin:0 auto;padding:24px}
@@ -194,7 +198,7 @@ function renderLogin(){
   screen.innerHTML = `
     <div class="login">
       <div class="brand" style="margin-bottom:18px">
-        <div class="logo">🚒</div>
+        <div class="logo"><i data-lucide="truck"></i></div>
         <div><h1 style="color:var(--ink)">Revisão de Viaturas</h1><p class="sub" style="color:var(--muted)">Controle periódico do quartel</p></div>
       </div>
       ${state.error ? `<div class="err">${esc(state.error)}</div>` : ""}
@@ -212,6 +216,7 @@ function renderLogin(){
       </p>
     </div>`;
 
+  if(window.lucide) lucide.createIcons({root: screen});
   document.getElementById("toggle").onclick = () => { modoCadastro = !modoCadastro; state.error = ""; renderLogin(); };
   document.getElementById("auth").onsubmit = async (e) => {
     e.preventDefault();
@@ -345,8 +350,8 @@ function render(){
             <span class="pill s-${esc(r.status)}">${STATUS[r.status] || "Em dia"}</span>
           </div>
           ${state.fechado ? "" : `<div style="display:flex;gap:2px">
-            <button class="icon" data-edit="${r.id}" title="Editar">✏️</button>
-            <button class="icon" data-del="${r.id}" title="Remover">🗑️</button>
+            <button class="icon" data-edit="${r.id}" title="Editar" aria-label="Editar"><i data-lucide="pencil"></i></button>
+            <button class="icon" data-del="${r.id}" title="Remover" aria-label="Remover"><i data-lucide="trash-2"></i></button>
           </div>`}
         </div>
         <div class="grid">
@@ -364,14 +369,14 @@ function render(){
   screen.innerHTML = `
     <header>
       <div class="brand">
-        <div class="logo">🚒</div>
+        <div class="logo"><i data-lucide="truck"></i></div>
         <div><h1>Revisão de Viaturas</h1><p class="sub">Controle periódico do quartel</p></div>
       </div>
       <button id="sair" style="background:transparent;border-color:#44403c;color:#d6d3d1">Sair</button>
     </header>
     <main>
       ${state.error ? `<div class="err">${esc(state.error)}</div>` : ""}
-      ${state.fechado ? `<div class="ok">🔒 Mês fechado — não é possível adicionar, editar ou remover viaturas.</div>` : ""}
+      ${state.fechado ? `<div class="ok"><i class="ui-icon" data-lucide="lock"></i> Mês fechado — não é possível adicionar, editar ou remover viaturas.</div>` : ""}
       <div class="bar">
         <div>
           <h2>${mesLabel(state.month)}</h2>
@@ -379,10 +384,10 @@ function render(){
         </div>
         <div class="actions">
           <input type="month" id="mes" value="${state.month}" />
-          <button id="fechar">${state.fechado ? "🔓 Reabrir mês" : "🔒 Fechar mês"}</button>
-          ${!state.fechado && !state.loading && !state.items.length ? `<button id="copiar">📋 Copiar mês anterior</button>` : ""}
-          <button id="imprimir" ${state.items.length ? "" : "disabled"}>🖨️ Imprimir relatório</button>
-          ${state.fechado ? "" : `<button class="primary" id="nova">+ Adicionar</button>`}
+          <button id="fechar">${state.fechado ? '<i class="ui-icon" data-lucide="unlock"></i> Reabrir mês' : '<i class="ui-icon" data-lucide="lock"></i> Fechar mês'}</button>
+          ${!state.fechado && !state.loading && !state.items.length ? `<button id="copiar"><i class="ui-icon" data-lucide="clipboard-copy"></i> Copiar mês anterior</button>` : ""}
+          <button id="imprimir" ${state.items.length ? "" : "disabled"}><i class="ui-icon" data-lucide="printer"></i> Imprimir relatório</button>
+          ${state.fechado ? "" : `<button class="primary" id="nova"><i class="ui-icon" data-lucide="plus"></i> Adicionar</button>`}
         </div>
       </div>
       ${state.loading
@@ -391,6 +396,8 @@ function render(){
         : `<div class="empty">Nenhuma viatura registrada neste mês.</div>`}
     </main>
     ${state.open ? formHtml() : ""}`;
+
+  if(window.lucide) lucide.createIcons();
 
   document.getElementById("sair").onclick = async () => {
     await sb.auth.signOut();
@@ -465,7 +472,7 @@ function renderPrint(){
   printArea.innerHTML = `
     <div class="p-head">
       <div style="display:flex;align-items:center;gap:12px">
-        <div style="font-size:30px">🚒</div>
+        <div style="color:var(--red);display:grid;place-items:center"><i data-lucide="truck" style="width:30px;height:30px"></i></div>
         <div>
           <h1>Controle de Revisão Periódica de Viaturas</h1>
           <p style="margin:2px 0 0;font-size:13px;color:#78716c">Relatório mensal · ${mesLabel(state.month)}</p>
@@ -493,6 +500,7 @@ function renderPrint(){
       </tbody>
     </table>
     <p style="margin-top:30px;text-align:center;font-size:11px;color:#a8a29e">Quartel · Controle de viaturas</p>`;
+  if(window.lucide) lucide.createIcons({root: printArea});
 }
 
 /* ---------- INÍCIO ---------- */
