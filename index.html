@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Controle de Revisão de Viaturas</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --ink:#1c1917; --muted:#78716c; --line:#e7e5e4; --bg:#fafaf9;
+    --red:#b91c1c; --red-dark:#991b1b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+  button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:10px 16px;background:#fff;border:1px solid var(--line);color:var(--ink)}
+  button:hover{background:#f5f5f4}
+  .primary{background:var(--red);color:#fff;border-color:var(--red)}
+  .primary:hover{background:var(--red-dark)}
+  input,textarea,select{font:inherit;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+  input:focus,textarea:focus,select:focus{outline:2px solid #fecaca;border-color:var(--red)}
+  label{font-size:13px;font-weight:600;color:#57534e;display:block;margin-bottom:6px}
+  header{background:var(--ink);color:#fff;padding:16px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .brand{display:flex;align-items:center;gap:12px}
+  .logo{width:40px;height:40px;border-radius:12px;background:var(--red);display:grid;place-items:center;font-size:20px}
+  h1{margin:0;font-size:17px;font-weight:600}
+  .sub{margin:2px 0 0;font-size:12px;color:#a8a29e}
+  main{max-width:920px;margin:0 auto;padding:24px}
+  .bar{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px;margin-bottom:20px}
+  .bar h2{margin:0;font-size:24px}
+  .bar p{margin:4px 0 0;font-size:13px;color:var(--muted)}
+  .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .actions input{width:170px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+  .card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+  .card-head h3{margin:0;font-size:19px;letter-spacing:-.01em}
+  .pill{font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid transparent;white-space:nowrap}
+  .s-em_dia{background:#d1fae5;color:#065f46;border-color:#a7f3d0}
+  .s-proxima{background:#fef3c7;color:#92400e;border-color:#fde68a}
+  .s-vencida{background:#fee2e2;color:#991b1b;border-color:#fecaca}
+  .s-os_aberta{background:#e0f2fe;color:#075985;border-color:#bae6fd}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:16px}
+  .stat span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  .stat strong{font-size:14px}
+  .track{height:8px;background:#f5f5f4;border-radius:999px;overflow:hidden;margin-top:16px}
+  .track div{height:100%;background:var(--red);border-radius:999px}
+  .note{font-size:13px;margin:14px 0 0;white-space:pre-line}
+  .note b{color:#44403c}
+  .icon{padding:6px 10px;border-radius:8px;background:transparent;border:0;font-size:15px}
+  .icon:hover{background:#f5f5f4}
+  .empty{text-align:center;padding:60px 20px;border:2px dashed var(--line);border-radius:16px;color:var(--muted)}
+  .modal{position:fixed;inset:0;background:rgba(28,25,23,.5);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+  .modal[hidden]{display:none}
+  .sheet{background:#fff;border-radius:18px;width:100%;max-width:540px;max-height:92vh;overflow:auto;padding:22px}
+  .sheet h3{margin:0 0 16px;font-size:19px}
+  .form{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .form .full{grid-column:1/-1}
+  .login{max-width:400px;margin:10vh auto;background:#fff;border:1px solid var(--line);border-radius:18px;padding:28px}
+  .login h2{margin:0 0 6px;font-size:22px}
+  .login p{margin:0 0 20px;color:var(--muted);font-size:14px}
+  .err{background:#fee2e2;color:#991b1b;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:14px}
+  .ok{background:#d1fae5;color:#065f46;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:14px}
+  .link{background:none;border:0;color:var(--red);padding:0;font-size:13px;text-decoration:underline}
+  .setup{max-width:760px;margin:0 auto;padding:24px}
+  .setup h2{font-size:22px;margin:0 0 8px}
+  .setup h3{font-size:15px;margin:24px 0 8px}
+  .setup p,.setup li{font-size:14px;color:#57534e;line-height:1.6}
+  pre{background:var(--ink);color:#e7e5e4;padding:16px;border-radius:12px;overflow:auto;font-size:12.5px;line-height:1.6}
+  .print{display:none}
+  @media print{
+    .screen{display:none!important}
+    .print{display:block!important;padding:8mm}
+    body{background:#fff}
+    .p-head{display:flex;justify-content:space-between;align-items:center;border-bottom:4px solid var(--red);padding-bottom:14px}
+    .p-head h1{font-size:20px;color:var(--ink)}
+    .p-sum{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:18px 0;text-align:center}
+    .p-sum div{border:1px solid var(--line);border-radius:10px;padding:8px}
+    .p-sum strong{display:block;font-size:20px}
+    .p-sum span{font-size:11px;color:var(--muted)}
+    table{width:100%;border-collapse:collapse;font-size:12.5px}
+    th{background:var(--ink);color:#fff;text-align:left;padding:8px;font-weight:500}
+    td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+    tr{break-inside:avoid}
+  }
+  @media(max-width:640px){
+    .grid{grid-template-columns:1fr 1fr}
+    .form{grid-template-columns:1fr}
+    main{padding:16px}
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ CONFIGURAÇÃO ============ -->
+<script>
+  // 1) Cole aqui a URL e a chave anon do seu projeto Supabase (Settings > API)
+  const SUPABASE_URL = "https://ufqkvgxldpehbhxfsfuw.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_t_Pn88MWAyOKNf89oFGjXQ_XDibOVAJ";
+</script>
+
+<div id="screen" class="screen"></div>
+<div id="print" class="print"></div>
+
+<script>
+const DEFAULT_SERVICOS = "Troca de óleo, filtro de óleo, filtro de ar, filtro de combustível e filtro do ar-condicionado.";
+const STATUS = {
+  em_dia: "Em dia",
+  proxima: "Revisão próxima",
+  vencida: "Vencida",
+  os_aberta: "OS aberta"
+};
+const MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+
+const screen = document.getElementById("screen");
+const printArea = document.getElementById("print");
+const configured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+const sb = configured ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+const state = { user: null, month: mesAtual(), items: [], editing: null, open: false, error: "", loading: false, fechado: false };
+
+function mesAtual(){
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+}
+function mesAnterior(ym){
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(y, m - 2, 1);
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+}
+function mesLabel(ym){
+  if(!ym) return "";
+  const [y, m] = ym.split("-");
+  return MESES[Number(m) - 1] + " de " + y;
+}
+function km(n){
+  if(n === null || n === undefined || n === "") return "—";
+  return Number(n).toLocaleString("pt-BR") + " km";
+}
+function esc(s){
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function pct(r){
+  if(r.proxima_km == null || r.hodometro == null) return null;
+  const ini = r.ultima_km || 0;
+  if(r.proxima_km <= ini) return null;
+  return Math.max(0, Math.min(100, ((r.hodometro - ini) / (r.proxima_km - ini)) * 100));
+}
+
+/* ---------- SETUP ---------- */
+function renderSetup(){
+  screen.innerHTML = `
+    <div class="setup">
+      <h2>Falta conectar o Supabase</h2>
+      <p>Este arquivo é um app completo. Para funcionar, ligue-o a um projeto Supabase gratuito (banco de dados + login).</p>
+
+      <h3>1. Crie o projeto</h3>
+      <p>Acesse <b>supabase.com</b>, crie um projeto novo e espere ficar pronto.</p>
+
+      <h3>2. Crie a tabela</h3>
+      <p>No menu <b>SQL Editor</b>, cole e execute:</p>
+      <pre>create table public.revisoes (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid(),
+  mes text not null,
+  viatura text not null,
+  ultima_km integer,
+  ultima_data text,
+  proxima_km integer,
+  hodometro integer,
+  status text not null default 'em_dia',
+  situacao text,
+  servicos text,
+  created_at timestamptz not null default now()
+);
+
+alter table public.revisoes enable row level security;
+
+create policy "somente meus registros"
+  on public.revisoes for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);</pre>
+
+      <h3>3. Cole as chaves no arquivo</h3>
+      <p>Em <b>Project Settings &gt; API</b>, copie <b>Project URL</b> e <b>anon public key</b> e coloque nas duas linhas do topo deste arquivo HTML, dentro de <code>&lt;script&gt;</code>.</p>
+
+      <h3>4. Publique na Vercel</h3>
+      <p>Renomeie este arquivo para <code>index.html</code>, coloque numa pasta, suba no GitHub e importe o repositório na Vercel. Ou arraste a pasta em <b>vercel.com/new</b>. Pronto, site no ar de graça.</p>
+    </div>`;
+}
+
+/* ---------- LOGIN ---------- */
+let modoCadastro = false;
+
+function renderLogin(){
+  screen.innerHTML = `
+    <div class="login">
+      <div class="brand" style="margin-bottom:18px">
+        <div class="logo">🚒</div>
+        <div><h1 style="color:var(--ink)">Revisão de Viaturas</h1><p class="sub" style="color:var(--muted)">Controle periódico do quartel</p></div>
+      </div>
+      ${state.error ? `<div class="err">${esc(state.error)}</div>` : ""}
+      <form id="auth">
+        <label>E-mail</label>
+        <input type="email" id="email" required autocomplete="email" style="margin-bottom:14px" />
+        <label>Senha</label>
+        <input type="password" id="senha" required minlength="6" autocomplete="current-password" style="margin-bottom:18px" />
+        <button class="primary" style="width:100%" type="submit" ${state.loading ? "disabled" : ""}>
+          ${state.loading ? "Aguarde..." : (modoCadastro ? "Criar conta" : "Entrar")}
+        </button>
+      </form>
+      <p style="margin-top:16px;text-align:center">
+        <button class="link" id="toggle">${modoCadastro ? "Já tenho conta" : "Primeiro acesso? Criar conta"}</button>
+      </p>
+    </div>`;
+
+  document.getElementById("toggle").onclick = () => { modoCadastro = !modoCadastro; state.error = ""; renderLogin(); };
+  document.getElementById("auth").onsubmit = async (e) => {
+    e.preventDefault();
+    const email = document.getElementById("email").value.trim();
+    const senha = document.getElementById("senha").value;
+    state.error = ""; state.loading = true; renderLogin();
+    const res = modoCadastro
+      ? await sb.auth.signUp({ email, password: senha })
+      : await sb.auth.signInWithPassword({ email, password: senha });
+    state.loading = false;
+    if(res.error){
+      state.error = traduz(res.error.message);
+      renderLogin();
+      return;
+    }
+    if(modoCadastro && !res.data.session){
+      state.error = "";
+      screen.innerHTML = `<div class="login"><div class="ok">Conta criada! Confirme o e-mail enviado pelo Supabase e depois entre.</div></div>`;
+      modoCadastro = false;
+      setTimeout(renderLogin, 2500);
+      return;
+    }
+    state.user = res.data.user;
+    await carregar();
+  };
+}
+
+function traduz(msg){
+  const m = (msg || "").toLowerCase();
+  if(m.includes("invalid login")) return "E-mail ou senha incorretos.";
+  if(m.includes("already registered")) return "Este e-mail já tem conta.";
+  if(m.includes("email not confirmed")) return "Confirme seu e-mail antes de entrar.";
+  if(m.includes("password")) return "A senha precisa ter pelo menos 6 caracteres.";
+  return msg;
+}
+
+/* ---------- DADOS ---------- */
+async function carregar(){
+  state.loading = true;
+  render();
+  const [{ data, error }, fechados] = await Promise.all([
+    sb.from("revisoes").select("*").eq("mes", state.month).order("viatura", { ascending: true }),
+    sb.from("meses_fechados").select("mes").eq("mes", state.month).limit(1)
+  ]);
+  state.loading = false;
+  if(error){ state.error = error.message; render(); return; }
+  state.error = "";
+  state.items = data || [];
+  state.fechado = Boolean(fechados && fechados.data && fechados.data.length);
+  render();
+  renderPrint();
+}
+
+async function salvar(dados){
+  if(state.fechado){ alert("Este mês está fechado. Reabra o mês para fazer alterações."); return; }
+  const payload = {
+    mes: dados.mes,
+    viatura: dados.viatura,
+    ultima_km: dados.ultima_km === "" ? null : Number(dados.ultima_km),
+    ultima_data: dados.ultima_data || null,
+    proxima_km: dados.proxima_km === "" ? null : Number(dados.proxima_km),
+    hodometro: dados.hodometro === "" ? null : Number(dados.hodometro),
+    status: dados.status || "em_dia",
+    situacao: dados.situacao || null,
+    servicos: dados.servicos || null
+  };
+  const q = dados.id
+    ? sb.from("revisoes").update(payload).eq("id", dados.id)
+    : sb.from("revisoes").insert({ ...payload, user_id: state.user.id });
+  const { error } = await q;
+  if(error){ alert("Erro ao salvar: " + error.message); return; }
+  state.open = false;
+  state.editing = null;
+  if(payload.mes !== state.month) state.month = payload.mes;
+  await carregar();
+}
+
+async function excluir(r){
+  if(state.fechado){ alert("Este mês está fechado. Reabra o mês para fazer alterações."); return; }
+  if(!confirm("Remover " + r.viatura + "?")) return;
+  const { error } = await sb.from("revisoes").delete().eq("id", r.id);
+  if(error){ alert("Erro ao remover: " + error.message); return; }
+  await carregar();
+}
+
+async function alternarFechado(){
+  if(state.fechado){
+    const { error } = await sb.from("meses_fechados").delete().eq("mes", state.month);
+    if(error){ alert("Erro ao reabrir o mês: " + error.message); return; }
+  } else {
+    if(!confirm("Fechar " + mesLabel(state.month) + "? Nenhuma alteração será permitida até você reabrir.")) return;
+    const { error } = await sb.from("meses_fechados").insert({ mes: state.month, user_id: state.user.id });
+    if(error){ alert("Erro ao fechar o mês: " + error.message); return; }
+  }
+  await carregar();
+}
+
+async function copiarMesAnterior(){
+  const prev = mesAnterior(state.month);
+  const { data, error } = await sb.from("revisoes").select("*").eq("mes", prev).order("viatura", { ascending: true });
+  if(error){ alert("Erro ao buscar " + mesLabel(prev) + ": " + error.message); return; }
+  if(!data || !data.length){ alert("Nenhuma viatura registrada em " + mesLabel(prev) + "."); return; }
+  if(!confirm("Copiar " + data.length + " viatura(s) de " + mesLabel(prev) + " para " + mesLabel(state.month) + "?")) return;
+  const { error: erroCopia } = await sb.from("revisoes").insert(data.map(r => ({
+    mes: state.month,
+    viatura: r.viatura,
+    ultima_km: r.ultima_km,
+    ultima_data: r.ultima_data,
+    proxima_km: r.proxima_km,
+    hodometro: r.hodometro,
+    status: r.status,
+    situacao: r.situacao,
+    servicos: r.servicos,
+    user_id: state.user.id
+  })));
+  if(erroCopia){ alert("Erro ao copiar: " + erroCopia.message); return; }
+  await carregar();
+}
+
+/* ---------- TELA ---------- */
+function render(){
+  if(!state.user){ renderLogin(); return; }
+
+  const cards = state.items.map(r => {
+    const p = pct(r);
+    return `
+      <div class="card">
+        <div class="card-head">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <h3>${esc(r.viatura)}</h3>
+            <span class="pill s-${esc(r.status)}">${STATUS[r.status] || "Em dia"}</span>
+          </div>
+          ${state.fechado ? "" : `<div style="display:flex;gap:2px">
+            <button class="icon" data-edit="${r.id}" title="Editar">✏️</button>
+            <button class="icon" data-del="${r.id}" title="Remover">🗑️</button>
+          </div>`}
+        </div>
+        <div class="grid">
+          <div class="stat"><span>Última revisão</span><strong>${km(r.ultima_km)}${r.ultima_data ? " · " + esc(r.ultima_data) : ""}</strong></div>
+          <div class="stat"><span>Próxima revisão</span><strong>${km(r.proxima_km)}</strong></div>
+          <div class="stat"><span>Hodômetro atual</span><strong>${km(r.hodometro)}</strong></div>
+          <div class="stat"><span>Restante</span><strong>${r.proxima_km != null && r.hodometro != null ? km(r.proxima_km - r.hodometro) : "—"}</strong></div>
+        </div>
+        ${p !== null ? `<div class="track"><div style="width:${p}%"></div></div>` : ""}
+        ${r.situacao ? `<p class="note"><b>Situação:</b> ${esc(r.situacao)}</p>` : ""}
+        ${r.servicos ? `<p class="note" style="color:var(--muted)"><b>Próxima revisão:</b> ${esc(r.servicos)}</p>` : ""}
+      </div>`;
+  }).join("");
+
+  screen.innerHTML = `
+    <header>
+      <div class="brand">
+        <div class="logo">🚒</div>
+        <div><h1>Revisão de Viaturas</h1><p class="sub">Controle periódico do quartel</p></div>
+      </div>
+      <button id="sair" style="background:transparent;border-color:#44403c;color:#d6d3d1">Sair</button>
+    </header>
+    <main>
+      ${state.error ? `<div class="err">${esc(state.error)}</div>` : ""}
+      ${state.fechado ? `<div class="ok">🔒 Mês fechado — não é possível adicionar, editar ou remover viaturas.</div>` : ""}
+      <div class="bar">
+        <div>
+          <h2>${mesLabel(state.month)}</h2>
+          <p>${state.items.length} viatura(s) registrada(s)</p>
+        </div>
+        <div class="actions">
+          <input type="month" id="mes" value="${state.month}" />
+          <button id="fechar">${state.fechado ? "🔓 Reabrir mês" : "🔒 Fechar mês"}</button>
+          ${!state.fechado && !state.loading && !state.items.length ? `<button id="copiar">📋 Copiar mês anterior</button>` : ""}
+          <button id="imprimir" ${state.items.length ? "" : "disabled"}>🖨️ Imprimir relatório</button>
+          ${state.fechado ? "" : `<button class="primary" id="nova">+ Adicionar</button>`}
+        </div>
+      </div>
+      ${state.loading
+        ? `<p style="color:var(--muted)">Carregando...</p>`
+        : state.items.length ? cards
+        : `<div class="empty">Nenhuma viatura registrada neste mês.</div>`}
+    </main>
+    ${state.open ? formHtml() : ""}`;
+
+  document.getElementById("sair").onclick = async () => {
+    await sb.auth.signOut();
+    state.user = null; state.items = []; state.error = "";
+    render();
+  };
+  document.getElementById("mes").onchange = (e) => { state.month = e.target.value || mesAtual(); carregar(); };
+  document.getElementById("imprimir").onclick = () => { renderPrint(); window.print(); };
+  document.getElementById("fechar").onclick = alternarFechado;
+  const copiarBtn = document.getElementById("copiar");
+  if(copiarBtn) copiarBtn.onclick = copiarMesAnterior;
+  const novaBtn = document.getElementById("nova");
+  if(novaBtn) novaBtn.onclick = () => { state.editing = null; state.open = true; render(); };
+
+  screen.querySelectorAll("[data-edit]").forEach(b => {
+    b.onclick = () => {
+      state.editing = state.items.find(i => i.id === b.dataset.edit);
+      state.open = true;
+      render();
+    };
+  });
+  screen.querySelectorAll("[data-del]").forEach(b => {
+    b.onclick = () => excluir(state.items.find(i => i.id === b.dataset.del));
+  });
+
+  if(state.open) ligarForm();
+}
+
+function formHtml(){
+  const f = state.editing || { status: "em_dia", mes: state.month, servicos: DEFAULT_SERVICOS };
+  return `
+    <div class="modal">
+      <div class="sheet">
+        <h3>${f.id ? "Editar viatura" : "Nova viatura"}</h3>
+        <form class="form" id="form">
+          <div><label>Mês</label><input type="month" name="mes" required value="${esc(f.mes || state.month)}" /></div>
+          <div><label>Viatura</label><input name="viatura" required placeholder="ABT-130" value="${esc(f.viatura || "")}" /></div>
+          <div><label>Última revisão (km)</label><input type="number" name="ultima_km" value="${f.ultima_km ?? ""}" /></div>
+          <div><label>Quando (mês/ano)</label><input name="ultima_data" placeholder="set 2025" value="${esc(f.ultima_data || "")}" /></div>
+          <div><label>Próxima revisão (km)</label><input type="number" name="proxima_km" value="${f.proxima_km ?? ""}" /></div>
+          <div><label>Hodômetro atual (km)</label><input type="number" name="hodometro" value="${f.hodometro ?? ""}" /></div>
+          <div class="full"><label>Situação</label>
+            <select name="status">
+              ${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${f.status === k ? "selected" : ""}>${v}</option>`).join("")}
+            </select>
+          </div>
+          <div class="full"><label>Detalhes da situação (OS, ocorrências...)</label><textarea name="situacao" rows="3">${esc(f.situacao || "")}</textarea></div>
+          <div class="full"><label>Manutenções da próxima revisão</label><textarea name="servicos" rows="3">${esc(f.servicos || "")}</textarea></div>
+          <div class="full" style="display:flex;gap:8px">
+            <button type="submit" class="primary" style="flex:1">Salvar</button>
+            <button type="button" id="cancelar">Cancelar</button>
+          </div>
+        </form>
+      </div>
+    </div>`;
+}
+
+function ligarForm(){
+  const form = document.getElementById("form");
+  document.getElementById("cancelar").onclick = () => { state.open = false; state.editing = null; render(); };
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const dados = Object.fromEntries(new FormData(form).entries());
+    if(state.editing) dados.id = state.editing.id;
+    salvar(dados);
+  };
+}
+
+/* ---------- RELATÓRIO ---------- */
+function renderPrint(){
+  const c = (s) => state.items.filter(i => i.status === s).length;
+  printArea.innerHTML = `
+    <div class="p-head">
+      <div style="display:flex;align-items:center;gap:12px">
+        <div style="font-size:30px">🚒</div>
+        <div>
+          <h1>Controle de Revisão Periódica de Viaturas</h1>
+          <p style="margin:2px 0 0;font-size:13px;color:#78716c">Relatório mensal · ${mesLabel(state.month)}</p>
+        </div>
+      </div>
+      <div style="text-align:right;font-size:11px;color:#78716c">Emitido em<br/>${new Date().toLocaleDateString("pt-BR")}</div>
+    </div>
+    <div class="p-sum">
+      <div><strong>${state.items.length}</strong><span>Viaturas</span></div>
+      <div><strong>${c("em_dia")}</strong><span>Em dia</span></div>
+      <div><strong>${c("proxima") + c("vencida")}</strong><span>Próximas/Vencidas</span></div>
+      <div><strong>${c("os_aberta")}</strong><span>OS abertas</span></div>
+    </div>
+    <table>
+      <thead><tr><th>Viatura</th><th>Última revisão</th><th>Próxima revisão</th><th>Hodômetro</th><th>Situação</th></tr></thead>
+      <tbody>
+        ${state.items.map(r => `
+          <tr>
+            <td><b>${esc(r.viatura)}</b></td>
+            <td>${km(r.ultima_km)}<br/><span style="font-size:11px;color:#78716c">${esc(r.ultima_data || "")}</span></td>
+            <td>${km(r.proxima_km)}</td>
+            <td>${km(r.hodometro)}</td>
+            <td><b>${STATUS[r.status] || "Em dia"}</b>${r.situacao ? `<div style="font-size:11px;margin-top:4px;white-space:pre-line">${esc(r.situacao)}</div>` : ""}</td>
+          </tr>`).join("")}
+      </tbody>
+    </table>
+    <p style="margin-top:30px;text-align:center;font-size:11px;color:#a8a29e">Quartel · Controle de viaturas</p>`;
+}
+
+/* ---------- INÍCIO ---------- */
+(async function iniciar(){
+  if(!configured){ renderSetup(); return; }
+  const { data } = await sb.auth.getSession();
+  if(data && data.session && data.session.user){
+    state.user = data.session.user;
+    await carregar();
+  } else {
+    renderLogin();
+  }
+})();
+</script>
+</body>
+</html>
