@@ -6,6 +6,7 @@
 <title>Controle de Revisão de Viaturas</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://unpkg.com/lucide@latest"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
   :root{
     --ink:#1c1917; --muted:#78716c; --line:#e7e5e4; --bg:#fafaf9;
@@ -152,7 +153,7 @@ const sb = configured
     })
   : null;
 
-const state = { user: null, month: mesAtual(), items: [], editing: null, open: false, error: "", loading: false, fechado: false };
+const state = { user: null, month: mesAtual(), items: [], editing: null, open: false, error: "", loading: false, fechado: false, importacao: null };
 
 function mesAtual(){
   const d = new Date();
@@ -376,6 +377,240 @@ async function copiarMesAnterior(){
   await carregar();
 }
 
+
+/* ---------- IMPORTAÇÃO SISGEO ---------- */
+// Remove acentos, espaços e pontuação para comparar cabeçalhos e viaturas.
+function normalizarTexto(valor){
+  return String(valor == null ? "" : valor)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
+}
+function normalizarViatura(nome){
+  return normalizarTexto(nome);
+}
+function normalizarCabecalho(nome){
+  return normalizarTexto(nome);
+}
+function parseOdometro(valor){
+  if(valor === null || valor === undefined || valor === "") return null;
+
+  // No arquivo do SisGeO, valores como 190.482 podem chegar como número
+  // decimal (190.482), embora representem 190.482 km, isto é, 190482 km.
+  if(typeof valor === "number"){
+    if(!Number.isFinite(valor) || valor < 0) return null;
+    if(!Number.isInteger(valor) && valor < 10000) return Math.round(valor * 1000);
+    return Math.round(valor);
+  }
+
+  // Na exportação, valores como "032.976" representam 32.976 km.
+  // Removemos separadores e unidades, mantendo somente os algarismos.
+  const digitos = String(valor).trim().replace(/[^\d]/g, "");
+  if(!digitos) return null;
+  const numero = Number(digitos);
+  return Number.isSafeInteger(numero) && numero >= 0 ? numero : null;
+}
+async function importarSisgeo(arquivo){
+  if(!arquivo) return;
+  if(!state.items.length){
+    alert("Este mês ainda não tem viaturas. Copie o mês anterior ou adicione as viaturas antes de importar os hodômetros.");
+    return;
+  }
+  if(typeof XLSX === "undefined"){
+    alert("Não foi possível carregar o leitor de planilhas. Verifique sua conexão e tente de novo.");
+    return;
+  }
+  try{
+    const buffer = await arquivo.arrayBuffer();
+    const wb = XLSX.read(buffer, { type: "array", cellDates: false });
+    if(!wb.SheetNames || !wb.SheetNames.length){
+      alert("A planilha não contém nenhuma aba para leitura.");
+      return;
+    }
+
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const linhas = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null, raw: true });
+
+    // Procura a linha de cabeçalho em toda a planilha, não apenas na primeira linha.
+    let idxCabecalho = -1;
+    let colViatura = -1;
+    let colOdo = -1;
+    const aliasesViatura = new Set(["VIATURA", "PREFIXO", "IDENTIFICACAO"]);
+    const aliasesOdo = new Set(["ODOMETRO", "HODOMETRO", "QUILOMETRAGEM", "KM"]);
+
+    for(let i = 0; i < linhas.length; i++){
+      const linha = linhas[i];
+      if(!Array.isArray(linha)) continue;
+      const cabecalho = linha.map(normalizarCabecalho);
+      const viaturaEncontrada = cabecalho.findIndex(c => aliasesViatura.has(c));
+      const odoEncontrado = cabecalho.findIndex(c => aliasesOdo.has(c));
+      if(viaturaEncontrada >= 0 && odoEncontrado >= 0){
+        idxCabecalho = i;
+        colViatura = viaturaEncontrada;
+        colOdo = odoEncontrado;
+        break;
+      }
+    }
+
+    if(idxCabecalho < 0){
+      const abas = wb.SheetNames.join(", ");
+      alert("Não encontrei as colunas de identificação da viatura e odômetro. Procurei por Viatura/Prefixo e Odômetro/Hodômetro em todas as linhas da primeira aba (" + abas + "). Confira se o arquivo é uma exportação do SisGeO.");
+      return;
+    }
+
+    const porNome = new Map();
+    state.items.forEach(r => {
+      const chave = normalizarViatura(r.viatura);
+      if(chave && !porNome.has(chave)) porNome.set(chave, r);
+    });
+
+    const encontrados = [];
+    const ignorados = [];
+    const invalidos = [];
+    const duplicados = new Set();
+
+    for(const linha of linhas.slice(idxCabecalho + 1)){
+      if(!Array.isArray(linha) || linha[colViatura] == null) continue;
+      const nomeSisgeo = String(linha[colViatura]).trim();
+      if(!nomeSisgeo) continue;
+
+      const chave = normalizarViatura(nomeSisgeo);
+      const registro = porNome.get(chave);
+      const novo = parseOdometro(linha[colOdo]);
+
+      if(!registro){
+        ignorados.push(nomeSisgeo);
+        continue;
+      }
+      if(novo == null){
+        invalidos.push(nomeSisgeo);
+        continue;
+      }
+      if(duplicados.has(registro.id)) continue;
+      duplicados.add(registro.id);
+      encontrados.push({ registro, nomeSisgeo, novo });
+    }
+
+    const nomesEncontrados = new Set(encontrados.map(e => e.registro.id));
+    const faltando = state.items.filter(r => !nomesEncontrados.has(r.id)).map(r => r.viatura);
+    state.importacao = { encontrados, ignorados, faltando, invalidos };
+    render();
+  }catch(e){
+    console.error("Erro na importação SisGeO:", e);
+    alert("Erro ao ler a planilha: " + (e && e.message ? e.message : "arquivo inválido."));
+  }
+}
+
+
+// Confirma e grava somente os hodômetros das viaturas já cadastradas
+// que foram marcadas na tela de conferência.
+async function confirmarImportacao(){
+  const imp = state.importacao;
+  if(!imp) return;
+
+  if(state.fechado){
+    alert("Este mês está fechado. Reabra o mês antes de importar hodômetros.");
+    return;
+  }
+
+  const marcados = new Set(
+    [...screen.querySelectorAll("[data-importar]:checked")]
+      .map(c => c.dataset.importar)
+  );
+
+  // A lista vem exclusivamente dos registros já existentes em state.items.
+  const paraAtualizar = imp.encontrados.filter(e =>
+    marcados.has(String(e.registro.id)) && Number.isSafeInteger(e.novo) && e.novo >= 0
+  );
+
+  if(!paraAtualizar.length){
+    alert("Nenhuma viatura válida foi marcada para atualizar.");
+    return;
+  }
+
+  if(!confirm("Atualizar o hodômetro de " + paraAtualizar.length +
+      " viatura(s) já cadastrada(s) em " + mesLabel(state.month) + "?")){
+    return;
+  }
+
+  const botao = document.getElementById("confirmar-importacao");
+  if(botao){
+    botao.disabled = true;
+    botao.textContent = "Atualizando...";
+  }
+
+  let atualizadas = 0;
+  const erros = [];
+
+  for(const e of paraAtualizar){
+    try{
+      const { error } = await sb
+        .from("revisoes")
+        .update({ hodometro: e.novo })
+        .eq("id", e.registro.id)
+        .eq("mes", state.month)
+        .eq("user_id", state.user.id);
+
+      if(error){
+        erros.push(e.registro.viatura + ": " + error.message);
+      } else {
+        atualizadas++;
+      }
+    }catch(err){
+      erros.push(e.registro.viatura + ": " + (err.message || "erro inesperado"));
+    }
+  }
+
+  state.importacao = null;
+  await carregar();
+
+  alert(
+    atualizadas + " viatura(s) atualizada(s)." +
+    (erros.length ? "\n\nNão foi possível atualizar:\n" + erros.join("\n") : "")
+  );
+}
+
+function importacaoHtml(){
+  const imp = state.importacao;
+  if(!imp) return "";
+  const linhas = imp.encontrados.map(e => {
+    const atual = e.registro.hodometro;
+    const dif = (e.novo != null && atual != null) ? e.novo - atual : null;
+    const diminuiu = dif != null && dif < 0;
+    const igual = dif === 0;
+    const marcado = e.novo != null && !diminuiu && !igual;
+    return `<tr>
+      <td><input type="checkbox" data-importar="${e.registro.id}" ${marcado ? "checked" : ""} ${igual || e.novo == null ? "disabled" : ""} style="width:16px;height:16px;accent-color:var(--red)" /></td>
+      <td><b>${esc(e.registro.viatura)}</b></td>
+      <td>${km(atual)}</td>
+      <td><b>${km(e.novo)}</b></td>
+      <td style="color:${diminuiu ? "var(--red)" : "var(--muted)"}">${dif == null ? "—" : (dif > 0 ? "+" : "") + dif.toLocaleString("pt-BR") + " km"}${diminuiu ? " ⚠ diminuiu" : igual ? " (sem mudança)" : ""}</td>
+    </tr>`;
+  }).join("");
+  return `
+    <div class="modal">
+      <div class="sheet" style="max-width:640px">
+        <h3>Importar hodômetros do SisGeO</h3>
+        <p style="font-size:13px;color:var(--muted);margin:0 0 14px">
+          Conferência para <b>${mesLabel(state.month)}</b>. A planilha é lida só no seu navegador e apenas viatura e odômetro são usados.
+          Viaturas com hodômetro menor que o atual vêm desmarcadas.
+        </p>
+        ${imp.encontrados.length ? `<div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:14px">
+          <thead><tr style="text-align:left;color:var(--muted);font-size:12px"><th></th><th>Viatura</th><th>No app</th><th>No SisGeO</th><th>Diferença</th></tr></thead>
+          <tbody>${linhas}</tbody>
+        </table></div>` : `<p>Nenhuma viatura deste mês foi encontrada na planilha.</p>`}
+        ${imp.faltando.length ? `<p style="font-size:13px;color:var(--red)">Não encontradas na planilha: ${esc(imp.faltando.join(", "))}</p>` : ""}
+        ${imp.ignorados.length ? `<p style="font-size:13px;color:var(--muted)">Ignoradas por não estarem no controle: ${esc(imp.ignorados.join(", "))}</p>` : ""}
+        ${imp.invalidos && imp.invalidos.length ? `<p style="font-size:13px;color:var(--red)">Ignoradas por não possuírem odômetro válido: ${esc(imp.invalidos.join(", "))}</p>` : ""}
+        <div style="display:flex;gap:8px;margin-top:18px">
+          <button type="button" class="primary" id="confirmar-importacao" style="flex:1">Atualizar hodômetros marcados</button>
+          <button type="button" id="cancelar-importacao">Cancelar</button>
+        </div>
+      </div>
+    </div>`;
+}
+
 /* ---------- TELA ---------- */
 function render(){
   if(!state.user){ renderLogin(); return; }
@@ -427,6 +662,8 @@ function render(){
           <button id="fechar">${state.fechado ? '<i class="ui-icon" data-lucide="unlock"></i> Reabrir mês' : '<i class="ui-icon" data-lucide="lock"></i> Fechar mês'}</button>
           ${!state.fechado && !state.loading && !state.items.length ? `<button id="copiar"><i class="ui-icon" data-lucide="clipboard-copy"></i> Copiar mês anterior</button>` : ""}
           <button id="imprimir" ${state.items.length ? "" : "disabled"}><i class="ui-icon" data-lucide="printer"></i> Imprimir relatório</button>
+          ${state.fechado ? "" : `<button id="importar-sisgeo"><i class="ui-icon" data-lucide="upload"></i> Importar Hodômetro</button>
+          <input type="file" id="arquivo-sisgeo" accept=".xlsx,.xls,.csv" hidden />`}
           ${state.fechado ? "" : `<button class="primary" id="nova"><i class="ui-icon" data-lucide="plus"></i> Adicionar</button>`}
         </div>
       </div>
@@ -435,7 +672,8 @@ function render(){
         : state.items.length ? cards
         : `<div class="empty">Nenhuma viatura registrada neste mês.</div>`}
     </main>
-    ${state.open ? formHtml() : ""}`;
+    ${state.open ? formHtml() : ""}
+    ${importacaoHtml()}`;
 
   if(window.lucide) lucide.createIcons();
 
@@ -451,6 +689,16 @@ function render(){
   if(copiarBtn) copiarBtn.onclick = copiarMesAnterior;
   const novaBtn = document.getElementById("nova");
   if(novaBtn) novaBtn.onclick = () => { state.editing = null; state.open = true; render(); };
+  const importarBtn = document.getElementById("importar-sisgeo");
+  const arquivoInput = document.getElementById("arquivo-sisgeo");
+  if(importarBtn && arquivoInput){
+    importarBtn.onclick = () => arquivoInput.click();
+    arquivoInput.onchange = () => { importarSisgeo(arquivoInput.files[0]); arquivoInput.value = ""; };
+  }
+  const confirmarImp = document.getElementById("confirmar-importacao");
+  if(confirmarImp) confirmarImp.onclick = confirmarImportacao;
+  const cancelarImp = document.getElementById("cancelar-importacao");
+  if(cancelarImp) cancelarImp.onclick = () => { state.importacao = null; render(); };
 
   screen.querySelectorAll("[data-edit]").forEach(b => {
     b.onclick = () => {
