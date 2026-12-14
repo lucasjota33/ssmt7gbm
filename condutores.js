@@ -416,17 +416,42 @@ async function excluirCNH(rg) {
 }
 
 function imprimirCNH() {
+  const rows = filteredCNH();
+  const count = status => rows.filter(row => cnhStatus(row.validade) === status).length;
   printArea.innerHTML = `
-    <h1>SSMT — Controle de CNH</h1>
-    <p>Relatório emitido em ${new Date().toLocaleDateString("pt-BR")} · ${filteredCNH().length} condutor(es)</p>
-    <table><thead><tr><th>Militar</th><th>RG</th><th>Qualificações</th><th>Cursos</th><th>CNH</th><th>ID Funcional</th><th>Categoria</th><th>Validade</th><th>Situação</th></tr></thead>
-      <tbody>${filteredCNH().map(row => `<tr>
-        <td>${esc(row.militar)}</td><td>${esc(row.rg)}</td><td>${esc(row.qualificacoes || "—")}</td>
-        <td>${esc(row.cursos || "—")}</td><td>${esc(row.cnh || "—")}</td>
-        <td>${esc(row.id_funcional || "—")}</td><td>${esc(row.categoria || "—")}</td>
-        <td>${cnhDateLabel(row.validade)}</td><td>${cnhStatuses[cnhStatus(row.validade)]}</td>
-      </tr>`).join("")}</tbody>
-    </table>`;
+    <div class="p-head">
+      <div style="display:flex;align-items:center;gap:12px">
+        <div style="color:var(--red);display:grid;place-items:center"><i data-lucide="flame" style="width:30px;height:30px"></i></div>
+        <div>
+          <h1>Controle de CNH dos Condutores</h1>
+          <p style="margin:2px 0 0;font-size:13px;color:#78716c">Relação de habilitações · ${new Date().toLocaleDateString("pt-BR")}</p>
+        </div>
+      </div>
+      <div style="text-align:right;font-size:11px;color:#78716c">SSMT — 7º GBM<br/>Gestão de viaturas e condutores</div>
+    </div>
+    <div class="p-sum">
+      <div><strong>${rows.length}</strong><span>Condutores</span></div>
+      <div><strong>${count("vencida")}</strong><span>CNHs vencidas</span></div>
+      <div><strong>${count("proxima")}</strong><span>Vencem em até 30 dias</span></div>
+      <div><strong>${count("em_dia")}</strong><span>Em dia</span></div>
+    </div>
+    <table class="cnh-print-table">
+      <thead><tr><th>Condutor</th><th>Qualificações e cursos</th><th>Habilitação</th><th>Validade</th><th>Situação</th></tr></thead>
+      <tbody>${rows.map(row => {
+        const status = cnhStatus(row.validade);
+        return `<tr>
+          <td><b>${esc(row.militar)}</b><div class="cnh-print-meta">RG ${esc(row.rg)}${row.id_funcional ? ` · ID ${esc(row.id_funcional)}` : ""}</div></td>
+          <td>${row.qualificacoes ? `<div><b>Qualificações:</b> ${esc(row.qualificacoes)}</div>` : ""}
+            ${row.cursos ? `<div class="cnh-print-meta"><b>Cursos:</b> ${esc(row.cursos)}</div>` : ""}
+            ${!row.qualificacoes && !row.cursos ? "—" : ""}</td>
+          <td>${esc(row.cnh || "—")}<div class="cnh-print-meta">Categoria ${esc(row.categoria || "—")}</div></td>
+          <td>${cnhDateLabel(row.validade)}</td>
+          <td><span class="cnh-print-status cnh-status-${status}">${cnhStatuses[status]}</span></td>
+        </tr>`;
+      }).join("")}</tbody>
+    </table>
+    <p class="cnh-print-footer">Documento gerado pelo SSMT — 7º GBM</p>`;
+  if (window.lucide) lucide.createIcons({ root: printArea });
   window.print();
 }
 

@@ -339,6 +339,49 @@ button:disabled {
     display: none !important;
   }
 
+  .cnh-print-table {
+    width: 100%;
+    min-width: 0;
+    table-layout: fixed;
+    font-size: 11px;
+  }
+
+  .cnh-print-table th,
+  .cnh-print-table td {
+    padding: 8px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .cnh-print-table th:nth-child(1) { width: 24%; }
+  .cnh-print-table th:nth-child(2) { width: 30%; }
+  .cnh-print-table th:nth-child(3) { width: 17%; }
+  .cnh-print-table th:nth-child(4) { width: 13%; }
+  .cnh-print-table th:nth-child(5) { width: 16%; }
+
+  .cnh-print-meta {
+    margin-top: 3px;
+    color: #78716c;
+    font-size: 10px;
+  }
+
+  .cnh-print-status {
+    display: inline-block;
+    padding: 3px 7px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 700;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .cnh-print-footer {
+    margin-top: 24px;
+    color: #a8a29e;
+    font-size: 10px;
+    text-align: center;
+  }
+
   .cnh-table {
     min-width: 0;
     font-size: 10px;
