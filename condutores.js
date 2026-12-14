@@ -249,7 +249,7 @@ function renderCNH() {
   screen.innerHTML = `
     <header>
       <div class="brand">
-        <div class="logo"><i data-lucide="shield"></i></div>
+        <div class="logo"><i data-lucide="flame"></i></div>
         <div><h1>SSMT — 7º GBM</h1><p class="sub">Gestão de viaturas e condutores</p></div>
       </div>
       <button id="cnh-sign-out" style="background:transparent;border-color:#44403c;color:#d6d3d1">Sair</button>
