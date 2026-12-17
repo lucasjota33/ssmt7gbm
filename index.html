@@ -284,7 +284,7 @@ function renderLogin(){
       return;
     }
     state.user = res.data.user;
-    await carregar();
+    await entrarNaBase();
   };
 }
 
@@ -299,13 +299,15 @@ function traduz(msg){
 
 /* ---------- DADOS ---------- */
 async function carregar(){
+  const ciclo=++ingresso;
   state.loading = true;
   render();
   const [{ data, error }, fechados] = await Promise.all([
-    sb.from("revisoes").select("*").eq("mes", state.month).order("viatura", { ascending: true }),
-    sb.from("meses_fechados").select("mes").eq("mes", state.month).limit(1)
+    sb.from("revisoes").select("*").eq("user_id",baseId).eq("mes", state.month).order("viatura", { ascending: true }),
+    sb.from("meses_fechados").select("mes").eq("user_id",baseId).eq("mes", state.month).limit(1)
   ]);
   state.loading = false;
+  if (ciclo !== ingresso || !state.user) return;
   if(error){ state.error = error.message; render(); return; }
   state.error = "";
   state.items = data || [];
@@ -329,7 +331,7 @@ async function salvar(dados){
   };
   const q = dados.id
     ? sb.from("revisoes").update(payload).eq("id", dados.id)
-    : sb.from("revisoes").insert({ ...payload, user_id: state.user.id });
+    : sb.from("revisoes").insert({ ...payload, user_id: baseId });
   const { error } = await q;
   if(error){ alert("Erro ao salvar: " + error.message); return; }
   state.open = false;
@@ -348,11 +350,11 @@ async function excluir(r){
 
 async function alternarFechado(){
   if(state.fechado){
-    const { error } = await sb.from("meses_fechados").delete().eq("mes", state.month);
+    const { error } = await sb.from("meses_fechados").delete().eq("user_id",baseId).eq("mes", state.month);
     if(error){ alert("Erro ao reabrir o mês: " + error.message); return; }
   } else {
     if(!confirm("Fechar " + mesLabel(state.month) + "? Nenhuma alteração será permitida até você reabrir.")) return;
-    const { error } = await sb.from("meses_fechados").insert({ mes: state.month, user_id: state.user.id });
+    const { error } = await sb.from("meses_fechados").insert({ mes: state.month, user_id: baseId });
     if(error){ alert("Erro ao fechar o mês: " + error.message); return; }
   }
   await carregar();
@@ -360,7 +362,7 @@ async function alternarFechado(){
 
 async function copiarMesAnterior(){
   const prev = mesAnterior(state.month);
-  const { data, error } = await sb.from("revisoes").select("*").eq("mes", prev).order("viatura", { ascending: true });
+  const { data, error } = await sb.from("revisoes").select("*").eq("user_id",baseId).eq("mes", prev).order("viatura", { ascending: true });
   if(error){ alert("Erro ao buscar " + mesLabel(prev) + ": " + error.message); return; }
   if(!data || !data.length){ alert("Nenhuma viatura registrada em " + mesLabel(prev) + "."); return; }
   if(!confirm("Copiar " + data.length + " viatura(s) de " + mesLabel(prev) + " para " + mesLabel(state.month) + "?")) return;
@@ -374,7 +376,7 @@ async function copiarMesAnterior(){
     status: r.status,
     situacao: r.situacao,
     servicos: r.servicos,
-    user_id: state.user.id
+    user_id: baseId
   })));
   if(erroCopia){ alert("Erro ao copiar: " + erroCopia.message); return; }
   await carregar();
@@ -553,7 +555,7 @@ async function confirmarImportacao(){
         .update({ hodometro: e.novo })
         .eq("id", e.registro.id)
         .eq("mes", state.month)
-        .eq("user_id", state.user.id);
+        .eq("user_id", baseId);
 
       if(error){
         erros.push(e.registro.viatura + ": " + error.message);
@@ -681,6 +683,7 @@ function render(){
   if(window.lucide) lucide.createIcons();
 
   document.getElementById("sair").onclick = async () => {
+    baseId=null; ingresso++;
     await sb.auth.signOut();
     state.user = null; state.items = []; state.error = "";
     render();
@@ -794,18 +797,20 @@ function renderPrint(){
   if(window.lucide) lucide.createIcons({root: printArea});
 }
 
-/* ---------- INÍCIO ---------- */
+</script>
+<script src="adm.js"></script>
+<script src="condutores.js"></script>
+<script>
 (async function iniciar(){
   if(!configured){ renderSetup(); return; }
   const { data } = await sb.auth.getSession();
   if(data && data.session && data.session.user){
     state.user = data.session.user;
-    await carregar();
+    await entrarNaBase();
   } else {
     renderLogin();
   }
 })();
 </script>
-<script src="condutores.js"></script>
 </body>
 </html>

@@ -45,6 +45,7 @@ render = function renderComCondutores() {
     renderViaturas();
     return;
   }
+  if (cnhState.page === "adm") return;
   if (cnhState.page === "cnh") {
     renderCNH();
     return;
@@ -66,10 +67,12 @@ function renderSectionNav() {
     <button type="button" class="${cnhState.page === "cnh" ? "active" : ""}" data-section="cnh">
       <i data-lucide="contact"></i><span>Controle de CNH</span>
     </button>`;
+  if (souAdm()) nav.insertAdjacentHTML("beforeend", `<button type="button" class="${cnhState.page==="adm"?"active":""}" data-section="adm"><i data-lucide="shield-check"></i><span>ADM</span></button>`);
   main.before(nav);
   nav.querySelectorAll("[data-section]").forEach(button => {
     button.onclick = () => {
       cnhState.page = button.dataset.section;
+      if (cnhState.page === "adm") return mostrarADM();
       if (cnhState.page === "cnh") {
         cnhState.rows = [];
         cnhState.error = "";
@@ -157,7 +160,7 @@ async function carregarCNH() {
   const { data, error } = await sb
     .from("condutores")
     .select("*")
-    .eq("user_id", userId)
+    .eq("user_id", baseId)
     .order("militar", { ascending: true });
   if (sequence !== cnhState.sequence || state.user?.id !== userId || cnhState.page !== "cnh") return;
   cnhState.loading = false;
@@ -315,6 +318,7 @@ function renderCNH() {
       alert("Não foi possível sair: " + error.message);
       return;
     }
+    baseId=null; ingresso++;
     state.user = null;
     state.items = [];
     state.error = "";
@@ -386,9 +390,9 @@ function abrirFormularioCNH(row) {
       return;
     }
     payload.validade = payload.validade || null;
-    payload.user_id = state.user.id;
+    payload.user_id = baseId;
     const query = editing
-      ? sb.from("condutores").update(payload).eq("user_id", state.user.id).eq("rg", row.rg)
+      ? sb.from("condutores").update(payload).eq("user_id", baseId).eq("rg", row.rg)
       : sb.from("condutores").insert(payload);
     const { error } = await query;
     if (error) {
@@ -406,7 +410,7 @@ async function excluirCNH(rg) {
   if (!row || !confirm(`Excluir o cadastro de ${row.militar}?`)) return;
   const { error } = await sb.from("condutores")
     .delete()
-    .eq("user_id", state.user.id)
+    .eq("user_id", baseId)
     .eq("rg", rg);
   if (error) {
     alert("Não foi possível excluir o condutor: " + error.message);
@@ -497,7 +501,7 @@ async function importarCNH(file) {
         for (const [key, value] of Object.entries(incoming)) {
           if (value !== "" && value !== null) merged[key] = value;
         }
-        merged.user_id = state.user.id;
+        merged.user_id = baseId;
         records.push({ payload: merged, previous });
       } catch (error) {
         errors.push(`Linha ${index + 1}: ${error.message}`);
